@@ -8,8 +8,8 @@ const API_URL = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === 'prod
 function PresenterView({ projectId, socket, onClose }) {
   const [project, setProject] = useState(null);
   const [comments, setComments] = useState([]);
+  const [favoriteCount, setFavoriteCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [newUpdate, setNewUpdate] = useState(false);
 
   const fetchProjectData = useCallback(async () => {
     setLoading(true);
@@ -24,8 +24,11 @@ function PresenterView({ projectId, socket, onClose }) {
       if (projectData) {
         // Fetch comments
         const commentsResponse = await axios.get(`${API_URL}/api/comments/${projectId}`);
+        // Fetch favorite count
+        const favoritesResponse = await axios.get(`${API_URL}/api/projects/${projectId}/favorites`);
         setProject(projectData);
         setComments(commentsResponse.data);
+        setFavoriteCount(favoritesResponse.data.favorite_count);
       }
     } catch (error) {
       console.error('Error fetching project data:', error);
@@ -44,20 +47,13 @@ function PresenterView({ projectId, socket, onClose }) {
       socket.on('newComment', (newComment) => {
         if (newComment.project_id === project.id) {
           setComments(prev => [newComment, ...prev]);
-          setNewUpdate(true);
-          setTimeout(() => setNewUpdate(false), 2000);
         }
       });
 
-      // Listen for favorite updates
-      socket.on('favoriteUpdated', (data) => {
+      // Listen for favorite count updates (for presenter view)
+      socket.on('favoriteCountUpdated', (data) => {
         if (data.projectId === project.id) {
-          setProject(prev => ({
-            ...prev,
-            favorite_count: data.favoriteCount
-          }));
-          setNewUpdate(true);
-          setTimeout(() => setNewUpdate(false), 2000);
+          setFavoriteCount(data.favoriteCount);
         }
       });
     }
@@ -65,7 +61,7 @@ function PresenterView({ projectId, socket, onClose }) {
     return () => {
       if (socket) {
         socket.off('newComment');
-        socket.off('favoriteUpdated');
+        socket.off('favoriteCountUpdated');
       }
     };
   }, [socket, project]);
@@ -102,15 +98,12 @@ function PresenterView({ projectId, socket, onClose }) {
         <div className="presenter-header">
           <h1 className="presenter-project-name">{project.name}</h1>
           <div className="presenter-favorite-section">
-            <div 
-              className={`presenter-favorite-value ${newUpdate ? 'favorite-updated' : ''}`}
-            >
-              ❤️ {project.favorite_count || 0}
+            <div className="presenter-favorite-value">
+              ❤️ {favoriteCount}
             </div>
             <div className="presenter-favorite-label">
-              {project.favorite_count === 1 ? 'favorite' : 'favorites'}
+              {favoriteCount === 1 ? 'favorite' : 'favorites'}
             </div>
-            {newUpdate && <div className="live-indicator">🔴 LIVE</div>}
           </div>
         </div>
 

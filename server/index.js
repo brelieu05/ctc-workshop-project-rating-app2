@@ -64,7 +64,7 @@ function initializeDatabase() {
 
 // API Routes
 
-// Get all projects with favorite counts
+// Get all projects (favorites are private per user)
 app.get('/api/projects', (req, res) => {
   const userId = req.query.userId || null;
   
@@ -73,14 +73,11 @@ app.get('/api/projects', (req, res) => {
       p.id,
       p.name,
       p.created_at,
-      COUNT(f.id) as favorite_count,
       CASE WHEN ? IS NOT NULL THEN 
         EXISTS(SELECT 1 FROM favorites WHERE project_id = p.id AND user_id = ?)
       ELSE 0 END as is_favorited
     FROM projects p
-    LEFT JOIN favorites f ON p.id = f.project_id
-    GROUP BY p.id
-    ORDER BY favorite_count DESC, p.name ASC
+    ORDER BY p.name ASC
   `, [userId, userId], (err, rows) => {
     if (err) {
       res.status(500).json({ error: err.message });
@@ -89,7 +86,6 @@ app.get('/api/projects', (req, res) => {
         id: row.id,
         name: row.name,
         created_at: row.created_at,
-        favorite_count: row.favorite_count,
         is_favorited: row.is_favorited === 1
       })));
     }
@@ -114,6 +110,62 @@ app.post('/api/projects', (req, res) => {
     
     res.json({ id: this.lastID, name: name.trim() });
     io.emit('projectAdded', { id: this.lastID, name: name.trim() });
+  });
+});
+
+// Get favorite count for a project (for presenter view)
+app.get('/api/projects/:id/favorites', (req, res) => {
+  const projectId = req.params.id;
+
+  db.get('SELECT COUNT(*) as favorite_count FROM favorites WHERE project_id = ?', 
+    [projectId], 
+    (err, row) => {
+      if (err) {
+        return res.status(500).json({ error: err.message });
+      }
+      res.json({ projectId: parseInt(projectId), favorite_count: row.favorite_count });
+    }
+  );
+});
+
+// Delete a project
+app.delete('/api/projects/:id', (req, res) => {
+  const projectId = req.params.id;
+
+  // First check if project exists
+  db.get('SELECT id FROM projects WHERE id = ?', [projectId], (err, project) => {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+
+    // Delete project (cascade will handle favorites and comments due to FOREIGN KEY)
+    // But SQLite doesn't support CASCADE DELETE by default, so we delete manually
+    db.serialize(() => {
+      db.run('DELETE FROM favorites WHERE project_id = ?', [projectId], (err) => {
+        if (err) {
+          return res.status(500).json({ error: err.message });
+        }
+      });
+
+      db.run('DELETE FROM comments WHERE project_id = ?', [projectId], (err) => {
+        if (err) {
+          return res.status(500).json({ error: err.message });
+        }
+      });
+
+      db.run('DELETE FROM projects WHERE id = ?', [projectId], function(err) {
+        if (err) {
+          return res.status(500).json({ error: err.message });
+        }
+
+        io.emit('projectDeleted', { projectId: parseInt(projectId) });
+        res.json({ success: true, message: 'Project deleted successfully' });
+      });
+    });
   });
 });
 
@@ -145,15 +197,14 @@ app.post('/api/favorites', (req, res) => {
               return res.status(500).json({ error: deleteErr.message });
             }
             
-            // Get updated favorite count for this project
+            // Emit favorite count update for presenter view (count only, not user info)
             db.get('SELECT COUNT(*) as favorite_count FROM favorites WHERE project_id = ?', 
               [projectId], 
               (countErr, countRow) => {
                 if (!countErr && countRow) {
-                  io.emit('favoriteUpdated', {
+                  io.emit('favoriteCountUpdated', {
                     projectId: projectId,
-                    favoriteCount: countRow.favorite_count,
-                    isFavorited: false
+                    favoriteCount: countRow.favorite_count
                   });
                 }
               });
@@ -171,20 +222,8 @@ app.post('/api/favorites', (req, res) => {
                 if (deleteErr) {
                   return res.status(500).json({ error: deleteErr.message });
                 }
-                
-                // Get updated favorite count for old project
-                db.get('SELECT COUNT(*) as favorite_count FROM favorites WHERE project_id = ?', 
-                  [oldProjectId], 
-                  (countErr, countRow) => {
-                    if (!countErr && countRow) {
-                      io.emit('favoriteUpdated', {
-                        projectId: oldProjectId,
-                        favoriteCount: countRow.favorite_count,
-                        isFavorited: false
-                      });
-                    }
-                    callback();
-                  });
+                // Don't emit to other users - favorites are private
+                callback();
               });
           } else {
             callback();
@@ -200,18 +239,31 @@ app.post('/api/favorites', (req, res) => {
                 return res.status(500).json({ error: insertErr.message });
               }
               
-              // Get updated favorite count for new project
+              // Emit favorite count update for presenter view (count only, not user info)
               db.get('SELECT COUNT(*) as favorite_count FROM favorites WHERE project_id = ?', 
                 [projectId], 
                 (countErr, countRow) => {
                   if (!countErr && countRow) {
-                    io.emit('favoriteUpdated', {
+                    io.emit('favoriteCountUpdated', {
                       projectId: projectId,
-                      favoriteCount: countRow.favorite_count,
-                      isFavorited: true
+                      favoriteCount: countRow.favorite_count
                     });
                   }
                 });
+              
+              // Also update old project count if it exists
+              if (oldProjectId) {
+                db.get('SELECT COUNT(*) as favorite_count FROM favorites WHERE project_id = ?', 
+                  [oldProjectId], 
+                  (countErr, countRow) => {
+                    if (!countErr && countRow) {
+                      io.emit('favoriteCountUpdated', {
+                        projectId: oldProjectId,
+                        favoriteCount: countRow.favorite_count
+                      });
+                    }
+                  });
+              }
               
               res.json({ success: true, isFavorited: true, oldProjectId: oldProjectId });
             });

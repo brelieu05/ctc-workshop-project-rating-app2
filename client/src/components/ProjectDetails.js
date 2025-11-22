@@ -5,18 +5,17 @@ import './ProjectDetails.css';
 
 const API_URL = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5000');
 
-function ProjectDetails({ project, socket, onBack, onFavoriteUpdated, onPresenterView }) {
+function ProjectDetails({ project, socket, onBack, onFavoriteUpdated, onPresenterView, onProjectDeleted }) {
   const [isFavorited, setIsFavorited] = useState(project.is_favorited || false);
-  const [favoriteCount, setFavoriteCount] = useState(project.favorite_count || 0);
   const [username, setUsername] = useState('');
   const [comment, setComment] = useState('');
   const [comments, setComments] = useState(project.comments || []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   useEffect(() => {
     setIsFavorited(project.is_favorited || false);
-    setFavoriteCount(project.favorite_count || 0);
   }, [project]);
 
   useEffect(() => {
@@ -27,18 +26,12 @@ function ProjectDetails({ project, socket, onBack, onFavoriteUpdated, onPresente
         }
       });
 
-      socket.on('favoriteUpdated', (data) => {
-        if (data.projectId === project.id) {
-          setFavoriteCount(data.favoriteCount);
-          setIsFavorited(data.isFavorited);
-        }
-      });
+      // Favorites are private, no need to listen for updates from other users
     }
 
     return () => {
       if (socket) {
         socket.off('newComment');
-        socket.off('favoriteUpdated');
       }
     };
   }, [socket, project.id]);
@@ -85,6 +78,26 @@ function ProjectDetails({ project, socket, onBack, onFavoriteUpdated, onPresente
     }
   };
 
+  const handleDelete = async () => {
+    if (!window.confirm(`Are you sure you want to delete "${project.name}"? This action cannot be undone.`)) {
+      return;
+    }
+
+    setDeleteLoading(true);
+    setError('');
+
+    try {
+      await axios.delete(`${API_URL}/api/projects/${project.id}`);
+      if (onProjectDeleted) {
+        onProjectDeleted();
+      }
+      onBack(); // Navigate back to leaderboard
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to delete project');
+      setDeleteLoading(false);
+    }
+  };
+
   const formatDate = (dateString) => {
     const date = new Date(dateString);
     return date.toLocaleString();
@@ -96,19 +109,27 @@ function ProjectDetails({ project, socket, onBack, onFavoriteUpdated, onPresente
         <button className="back-btn" onClick={onBack}>
           ← Back to Leaderboard
         </button>
-        <button className="presenter-btn" onClick={() => onPresenterView && onPresenterView(project.id)}>
-          🎯 Presenter View
-        </button>
+        <div className="header-buttons-right">
+          <button className="presenter-btn" onClick={() => onPresenterView && onPresenterView(project.id)}>
+            🎯 Presenter View
+          </button>
+          <button 
+            className="delete-btn" 
+            onClick={handleDelete}
+            disabled={deleteLoading}
+          >
+            {deleteLoading ? 'Deleting...' : '🗑️ Delete Project'}
+          </button>
+        </div>
       </div>
 
       <div className="project-header">
         <h1>{project.name}</h1>
-        <div className="project-favorite-display">
-          <span className="favorite-count">❤️ {favoriteCount}</span>
-          <span className="favorite-label">
-            {favoriteCount === 1 ? 'favorite' : 'favorites'}
-          </span>
-        </div>
+        {isFavorited && (
+          <div className="project-favorite-display">
+            <span className="favorite-indicator">❤️ Your favorite project</span>
+          </div>
+        )}
       </div>
 
       <div className="details-grid">

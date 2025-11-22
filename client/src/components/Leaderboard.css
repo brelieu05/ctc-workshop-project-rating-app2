@@ -67,15 +67,11 @@
   flex-wrap: wrap;
 }
 
-.favorite-badge {
-  font-size: 1.1rem;
+.favorite-indicator {
+  font-size: 0.9rem;
   font-weight: 600;
   color: #e74c3c;
-}
-
-.favorite-label {
-  color: #666;
-  font-size: 0.9rem;
+  margin-top: 5px;
 }
 
 .card-arrow {

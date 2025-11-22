@@ -7,8 +7,15 @@
 
 .project-details-header-buttons {
   display: flex;
+  justify-content: space-between;
   gap: 10px;
   margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.header-buttons-right {
+  display: flex;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -44,6 +51,28 @@
   box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
 }
 
+.delete-btn {
+  background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: 600;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.delete-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(231, 76, 60, 0.4);
+}
+
+.delete-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .project-header {
   text-align: center;
   margin-bottom: 40px;
@@ -61,19 +90,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  font-size: 1.3rem;
+  margin-top: 10px;
 }
 
-.favorite-count {
-  font-size: 2rem;
-  font-weight: bold;
+.favorite-indicator {
+  font-size: 1.2rem;
+  font-weight: 600;
   color: #e74c3c;
-}
-
-.favorite-label {
-  color: #666;
-  font-size: 1rem;
 }
 
 .details-grid {

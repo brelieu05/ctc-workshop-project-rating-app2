@@ -34,14 +34,9 @@ function Leaderboard({ projects, onProjectSelect }) {
             <div className="project-rank">{getRankEmoji(index)}</div>
             <div className="project-info">
               <h3 className="project-name">{project.name}</h3>
-              <div className="project-stats">
-                <div className="favorite-badge">
-                  ❤️ {project.favorite_count || 0}
-                </div>
-                <div className="favorite-label">
-                  {project.favorite_count === 1 ? 'favorite' : 'favorites'}
-                </div>
-              </div>
+              {project.is_favorited && (
+                <div className="favorite-indicator">❤️ Your favorite</div>
+              )}
             </div>
             <div className="card-arrow">→</div>
           </div>

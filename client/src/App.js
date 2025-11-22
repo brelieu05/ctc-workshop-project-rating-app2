@@ -27,25 +27,17 @@ function App() {
       fetchProjects();
     });
 
-    newSocket.on('favoriteUpdated', (data) => {
-      setProjects(prevProjects =>
-        prevProjects.map(project =>
-          project.id === data.projectId
-            ? { ...project, favorite_count: data.favoriteCount, is_favorited: data.isFavorited }
-            : project
-        )
+    newSocket.on('projectDeleted', (data) => {
+      setProjects(prevProjects => 
+        prevProjects.filter(project => project.id !== data.projectId)
       );
-      // Update selected project if it's the one being favorited
+      // If the deleted project is currently selected, go back to leaderboard
       if (selectedProject && selectedProject.id === data.projectId) {
-        setSelectedProject(prev => ({
-          ...prev,
-          favorite_count: data.favoriteCount,
-          is_favorited: data.isFavorited
-        }));
+        setSelectedProject(null);
       }
-      // If user switched favorites, we need to update the previously favorited project too
-      // This is handled by the socket event for the old project
     });
+
+    // Favorites are private per user, no need to listen for updates from other users
 
     newSocket.on('newComment', (comment) => {
       if (selectedProject && selectedProject.id === comment.project_id) {
@@ -100,6 +92,11 @@ function App() {
     setPresenterProjectId(null);
   };
 
+  const handleProjectDeleted = () => {
+    fetchProjects();
+    setSelectedProject(null);
+  };
+
   // If presenter view is active, show it
   if (presenterProjectId) {
     return (
@@ -134,6 +131,7 @@ function App() {
             onBack={handleBackToList}
             onFavoriteUpdated={fetchProjects}
             onPresenterView={handlePresenterView}
+            onProjectDeleted={handleProjectDeleted}
           />
         )}
       </div>
